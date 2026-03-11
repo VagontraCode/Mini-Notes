@@ -22,4 +22,8 @@ class Folders {
       'color': color.toARGB32().toString(), // Store color as a string
     };
   }
+
+  Folders copyWith({String? name, Color? color}) {
+    return Folders(name: name ?? this.name, color: color ?? this.color);
+  }
 }

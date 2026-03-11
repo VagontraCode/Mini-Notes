@@ -13,7 +13,7 @@ class LocalDatabaseService {
 
   // Database configuration
   static const String _dbName = 'notes.db';
-  static const int _currentDbVersion = 2;
+  static const int _currentDbVersion = 5;
 
   // Table names
   static const String _notesTable = 'notes';
@@ -76,7 +76,11 @@ class LocalDatabaseService {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         is_pinned INTEGER DEFAULT 0,
         is_archived INTEGER DEFAULT 0,
-        is_deleted INTEGER DEFAULT 0
+        is_deleted INTEGER DEFAULT 0,
+        audio_path TEXT,
+        image_path TEXT,
+        is_locked INTEGER DEFAULT 0,
+        reminder_date TEXT
       )
     ''');
 
@@ -84,12 +88,18 @@ class LocalDatabaseService {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    await _createDatabaseSchema(db, newVersion);
     if (oldVersion < 2) {
-      // Add is_pinned column to notes table
-      await db.execute(
-        'ALTER TABLE $_notesTable ADD COLUMN is_pinned INTEGER DEFAULT 0;',
-      );
+      await db.execute('ALTER TABLE $_notesTable ADD COLUMN is_pinned INTEGER DEFAULT 0;');
+    }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE $_notesTable ADD COLUMN audio_path TEXT;');
+    }
+    if (oldVersion < 4) {
+      await db.execute('ALTER TABLE $_notesTable ADD COLUMN image_path TEXT;');
+      await db.execute('ALTER TABLE $_notesTable ADD COLUMN is_locked INTEGER DEFAULT 0;');
+    }
+    if (oldVersion < 5) {
+      await db.execute('ALTER TABLE $_notesTable ADD COLUMN reminder_date TEXT;');
     }
   }
 
@@ -112,9 +122,9 @@ class LocalDatabaseService {
   }
 
   // ============== Note Methods ==============
-  Future<void> addNote(Notes note) async {
-    await _executeDbOperation('Add Note', (db) async {
-      await db.insert(
+  Future<int> addNote(Notes note) async {
+    return await _executeDbOperation('Add Note', (db) async {
+      return await db.insert(
         _notesTable,
         note.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
@@ -211,9 +221,9 @@ class LocalDatabaseService {
   }
 
   // ============== Folder Methods ==============
-  Future<void> addFolder(Folders folder) async {
-    await _executeDbOperation('Add Folder', (db) async {
-      await db.insert(_foldersTable, folder.toMap());
+  Future<int> addFolder(Folders folder) async {
+    return await _executeDbOperation('Add Folder', (db) async {
+      return await db.insert(_foldersTable, folder.toMap());
     });
   }
 

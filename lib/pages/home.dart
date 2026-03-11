@@ -8,6 +8,10 @@ import 'package:notes/helper/db.dart';
 import 'package:notes/pages/foldernotes.dart';
 import 'package:notes/pages/noteedit.dart';
 import 'package:notes/components/foldercreationdialog.dart';
+import 'package:flutter_localization/flutter_localization.dart';
+import 'package:notes/helper/language_provider.dart';
+import 'package:notes/pages/settings.dart';
+import 'package:local_auth/local_auth.dart';
 
 enum NoteSortOption {
   createdAtDesc,
@@ -64,9 +68,9 @@ class _HomePageState extends State<HomePage>
   }
 
   void _showEditFolderDialog(Folders folder) {
-    String _newFolderName = folder.name;
-    Color _newFolderColor = folder.color;
-    final TextEditingController _folderNameController = TextEditingController(
+    String newFolderName = folder.name;
+    Color newFolderColor = folder.color;
+    final TextEditingController folderNameController = TextEditingController(
       text: folder.name,
     );
 
@@ -82,9 +86,9 @@ class _HomePageState extends State<HomePage>
                 labelText: 'Folder Name',
                 border: OutlineInputBorder(),
               ),
-              controller: _folderNameController,
+              controller: folderNameController,
               onChanged: (text) {
-                _newFolderName = text;
+                newFolderName = text;
               },
             ),
             SizedBox(height: 16),
@@ -105,7 +109,7 @@ class _HomePageState extends State<HomePage>
                       ElevatedButton(
                         onPressed: () {
                           setState(() {
-                            _newFolderColor = color;
+                            newFolderColor = color;
                           });
                         },
                         style: ElevatedButton.styleFrom(
@@ -113,7 +117,7 @@ class _HomePageState extends State<HomePage>
                           foregroundColor: Colors.white,
                           shape: CircleBorder(),
                         ),
-                        child: _newFolderColor == color
+                        child: newFolderColor == color
                             ? Icon(Icons.check, color: Colors.white)
                             : null,
                       ),
@@ -137,13 +141,15 @@ class _HomePageState extends State<HomePage>
                 await LocalDatabaseService().updateFolder(
                   Folders(
                     id: folder.id,
-                    name: _newFolderName,
-                    color: _newFolderColor,
+                    name: newFolderName,
+                    color: newFolderColor,
                   ),
                 );
-                _loadFolders();
-                Navigator.pop(context);
-                _showSnackBar('Folder "${folder.name}" was updated');
+                if (context.mounted) {
+                  _loadFolders();
+                  Navigator.pop(context);
+                  _showSnackBar('Folder "${folder.name}" was updated');
+                }
               } catch (e) {
                 _showSnackBar('Failed to update folder');
               }
@@ -194,6 +200,19 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _navigateAndRefresh({Notes? note}) async {
+    if (note != null && note.isLocked) {
+      final LocalAuthentication auth = LocalAuthentication();
+      try {
+        final bool didAuthenticate = await auth.authenticate(
+          localizedReason: 'Please authenticate to open this locked note',
+        );
+        if (!didAuthenticate) return;
+      } catch (e) {
+        _showSnackBar('Authentication failed');
+        return;
+      }
+    }
+
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => Noteedit(note: note)),
@@ -352,7 +371,7 @@ class _HomePageState extends State<HomePage>
               height: 100,
             ),
             const SizedBox(height: 20),
-            const Text('No notes yet. Tap the + button to create one!'),
+            Text(AppLocale.noNotes.getString(context)),
           ],
         ),
       );
@@ -386,43 +405,163 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildFoldersTab() {
+    if (_isLoading) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(
+              'Loading your folders...',
+              style: TextStyle(color: Colors.grey[600], fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (_filteredFolders.isEmpty) {
-      return const Center(child: Text('No folders found'));
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.folder_open_outlined, size: 64, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            Text(
+              _searchQuery.isEmpty
+                  ? 'No folders yet\nTap the + button to create one!'
+                  : 'No folders found for "$_searchQuery"',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return Padding(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(16),
       child: GridView.builder(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
+          childAspectRatio: 1.1,
         ),
         itemCount: _filteredFolders.length,
         itemBuilder: (context, index) {
           final folder = _filteredFolders[index];
-          return Card(
-            color: folder.color,
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _navigateToFolderNotes(folder),
-              onLongPress: () => _showFolderOptions(folder),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Center(
-                  child: Text(
-                    folder.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.white,
+          return GestureDetector(
+            onTap: () => _navigateToFolderNotes(folder),
+            onLongPress: () => _showFolderOptions(folder),
+            child: Container(
+              decoration: BoxDecoration(
+                color: folder.color,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    folder.color,
+                    Color.lerp(folder.color, Colors.black, 0.1)!,
+                  ],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  // Decorative corner element
+                  Positioned(
+                    top: -10,
+                    right: -10,
+                    child: Icon(
+                      Icons.folder_rounded,
+                      size: 60,
+                      color: Colors.white.withOpacity(0.15),
                     ),
                   ),
-                ),
+
+                  // Folder content
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Folder icon
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.folder_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                        ),
+
+                        const Spacer(),
+
+                        // Folder name
+                        Text(
+                          folder.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            color: Colors.white,
+                            height: 1.3,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        // Item count (optional - you might need to fetch this)
+                        FutureBuilder<int>(
+                          future: _getFolderNoteCount(folder.id),
+                          builder: (context, snapshot) {
+                            final count = snapshot.data ?? 0;
+                            return Text(
+                              '$count ${count == 1 ? 'note' : 'notes'}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withOpacity(0.8),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Long press indicator
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: AnimatedOpacity(
+                      opacity: 0.6,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.more_vert_rounded,
+                        size: 16,
+                        color: Colors.white.withOpacity(0.7),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -431,75 +570,60 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  // Helper method to get note count for each folder
+  Future<int> _getFolderNoteCount(int? folderId) async {
+    if (folderId == null) return 0;
+    try {
+      final notes = await LocalDatabaseService().getNotes();
+      return notes.where((note) => note.folderId == folderId).length;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF8E1),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFFF8E1),
-        title: const Text(
-          'Mini Notes',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Text(
+          AppLocale.title.getString(context),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontFamily: 'Quicksand',
+            color: Colors.teal,
+            fontSize: 24,
+          ),
         ),
         centerTitle: false,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black),
         actions: [
-          // IconButton(
-          //   icon: const Icon(Icons.person_2_rounded),
-          //   onPressed: () {},
-          // ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsPage()),
+              );
+            },
+            color: Colors.teal,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _initializeData,
+            color: Colors.teal,
           ),
-          // DropdownButton<NoteSortOption>(
-          //   value: _sortOption,
-          //   icon: const Icon(Icons.sort, color: Colors.black),
-          //   underline: const SizedBox(),
-          //   onChanged: (NoteSortOption? newValue) {
-          //     if (newValue != null) {
-          //       setState(() {
-          //         _sortOption = newValue;
-          //       });
-          //     }
-          //   },
-          //   items: const <DropdownMenuItem<NoteSortOption>>[
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.updatedAtDesc,
-          //       child: Text('Modified (Newest)'),
-          //     ),
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.updatedAtAsc,
-          //       child: Text('Modified (Oldest)'),
-          //     ),
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.createdAtDesc,
-          //       child: Text('Created (Newest)'),
-          //     ),
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.createdAtAsc,
-          //       child: Text('Created (Oldest)'),
-          //     ),
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.titleAsc,
-          //       child: Text('Title (A-Z)'),
-          //     ),
-          //     DropdownMenuItem(
-          //       value: NoteSortOption.titleDesc,
-          //       child: Text('Title (Z-A)'),
-          //     ),
-          //   ],
-          // ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
-            Tab(text: 'All Notes'),
-            Tab(text: 'Folders'),
+          tabs: [
+            Tab(text: AppLocale.allNotes.getString(context)),
+            Tab(text: AppLocale.folders.getString(context)),
           ],
-          indicatorColor: Colors.black87,
-          labelColor: Colors.black,
+          indicatorColor: Colors.teal[800],
+          labelColor: Colors.teal[800],
           unselectedLabelColor: Colors.grey,
           dividerColor: Colors.transparent,
         ),
@@ -529,15 +653,17 @@ class _HomePageState extends State<HomePage>
                     onChanged: (value) =>
                         setState(() => _searchQuery = value.toLowerCase()),
                     decoration: InputDecoration(
-                      hintText: 'Looking for a note ?',
-                      hintStyle: const TextStyle(color: Colors.grey),
+                      hintText: AppLocale.searchHint.getString(context),
+                      hintStyle: const TextStyle(
+                        color: Colors.grey,
+                        fontFamily: 'Quicksand',
+                      ),
                       filled: true,
                       fillColor: Colors.grey[200],
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 15,
                       ),
-                      suffixIcon: const Icon(Icons.mic, color: Colors.grey),
                       prefixIcon: const Icon(Icons.search),
                       border: const OutlineInputBorder(
                         borderRadius: BorderRadius.all(Radius.circular(10)),
@@ -546,6 +672,70 @@ class _HomePageState extends State<HomePage>
                     ),
                   ),
                 ),
+
+                // Daily Summary Widget
+                if (_searchQuery.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.teal.shade400, Colors.teal.shade700],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.teal.withOpacity(0.3),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'You have ${notes.length} notes',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Keep capturing your thoughts!',
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.8),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.auto_awesome,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,

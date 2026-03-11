@@ -12,6 +12,10 @@ class Notes {
   final bool isPinned;
   final bool isArchived;
   final bool isDeleted;
+  final String? audioPath; // Added audioPath field
+  final String? imagePath; // Added imagePath field
+  final bool isLocked; // Added isLocked field
+  final DateTime? reminderDate; // Added reminderDate field
 
   // Constructor
   const Notes({
@@ -25,6 +29,10 @@ class Notes {
     this.isPinned = false,
     this.isArchived = false,
     this.isDeleted = false,
+    this.audioPath,
+    this.imagePath,
+    this.isLocked = false,
+    this.reminderDate,
   });
 
   factory Notes.fromMap(Map<String, dynamic> map) {
@@ -43,6 +51,12 @@ class Notes {
       isPinned: (map['is_pinned'] as int) == 1,
       isArchived: (map['is_archived'] as int) == 1,
       isDeleted: (map['is_deleted'] as int) == 1,
+      audioPath: map['audio_path'] as String?,
+      imagePath: map['image_path'] as String?,
+      isLocked: (map['is_locked'] as int? ?? 0) == 1,
+      reminderDate: map['reminder_date'] != null
+          ? DateTime.parse(map['reminder_date'])
+          : null,
     );
   }
 
@@ -57,6 +71,10 @@ class Notes {
       'is_pinned': isPinned ? 1 : 0,
       'is_archived': isArchived ? 1 : 0,
       'is_deleted': isDeleted ? 1 : 0,
+      'audio_path': audioPath,
+      'image_path': imagePath,
+      'is_locked': isLocked ? 1 : 0,
+      'reminder_date': reminderDate?.toIso8601String(),
     };
   }
 
@@ -71,6 +89,10 @@ class Notes {
     bool? isPinned,
     bool? isArchived,
     bool? isDeleted,
+    String? audioPath,
+    String? imagePath,
+    bool? isLocked,
+    DateTime? reminderDate,
   }) {
     return Notes(
       id: id ?? this.id,
@@ -83,6 +105,10 @@ class Notes {
       isPinned: isPinned ?? this.isPinned,
       isArchived: isArchived ?? this.isArchived,
       isDeleted: isDeleted ?? this.isDeleted,
+      audioPath: audioPath ?? this.audioPath,
+      imagePath: imagePath ?? this.imagePath,
+      isLocked: isLocked ?? this.isLocked,
+      reminderDate: reminderDate ?? this.reminderDate,
     );
   }
 }
